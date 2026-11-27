@@ -4,15 +4,20 @@ function getCookie(name) {
 }
 
 export class ApiError extends Error {
-  constructor(message, status) {
+  constructor(message, status, retryable = false) {
     super(message);
     this.status = status;
+    this.retryable = retryable;
   }
 }
 
-const OUTDATED_SERVER =
-  "The Django server that is running is an old version (it doesn't have this feature). " +
-  "Stop it and start the backend again with: py manage.py runserver 8001";
+const DEV = import.meta.env.DEV;
+const UNREACHABLE = DEV
+  ? "Cannot reach the backend. Start it with: py manage.py runserver 8001"
+  : "The analysis server is starting up or temporarily unavailable. Please try again in a moment.";
+const OUTDATED_SERVER = DEV
+  ? "The Django server that is running is an old version (it doesn't have this feature). Restart it with: py manage.py runserver 8001"
+  : "The analysis service could not be found. Please try again later.";
 
 export async function api(path, { method = "GET", body, form } = {}) {
   const headers = { Accept: "application/json" };
@@ -29,7 +34,7 @@ export async function api(path, { method = "GET", body, form } = {}) {
   try {
     response = await fetch(`/api/${path}`, options);
   } catch {
-    throw new ApiError("Cannot reach the server. Start the backend with: py manage.py runserver 8001", 0);
+    throw new ApiError(UNREACHABLE, 0, true);
   }
   const isJson = (response.headers.get("content-type") || "").includes("application/json");
   let payload = {};
@@ -44,12 +49,10 @@ export async function api(path, { method = "GET", body, form } = {}) {
     if (!isJson) {
       if (response.status === 404) throw new ApiError(OUTDATED_SERVER, 404);
       if (response.status === 403) throw new ApiError("Your security token expired. Refresh the page and try again.", 403);
-      if (response.status >= 500) {
-        throw new ApiError("Cannot reach the backend. Start it with: py manage.py runserver 8001", response.status);
-      }
+      if (response.status >= 500) throw new ApiError(UNREACHABLE, response.status, true);
       throw new ApiError(`The server returned an unexpected error (${response.status}).`, response.status);
     }
-    throw new ApiError(payload.error || "Something went wrong. Please try again.", response.status);
+    throw new ApiError(payload.error || "Something went wrong. Please try again.", response.status, response.status >= 502);
   }
   return payload;
 }

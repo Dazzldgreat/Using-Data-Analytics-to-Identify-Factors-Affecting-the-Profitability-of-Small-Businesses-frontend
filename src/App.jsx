@@ -94,6 +94,7 @@ function App() {
   const route = useHashRoute();
   const [org, setOrg] = useState(null);
   const [startupError, setStartupError] = useState("");
+  const [waking, setWaking] = useState(false);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState(null);
@@ -120,11 +121,23 @@ function App() {
 
   const start = useCallback(async () => {
     setStartupError("");
-    try {
-      setOrg(await api("workspace/"));
-      loadAnalytics();
-    } catch (error) {
-      setStartupError(error.message);
+    setWaking(false);
+    // Free hosting plans put the API to sleep when idle; keep retrying for ~2 minutes while it wakes up.
+    for (let attempt = 1; attempt <= 12; attempt += 1) {
+      try {
+        setOrg(await api("workspace/"));
+        setWaking(false);
+        loadAnalytics();
+        return;
+      } catch (error) {
+        if (!error.retryable || attempt === 12) {
+          setWaking(false);
+          setStartupError(error.message);
+          return;
+        }
+        setWaking(true);
+        await new Promise((resolve) => { window.setTimeout(resolve, 5000); });
+      }
     }
   }, [loadAnalytics]);
 
@@ -175,6 +188,12 @@ function App() {
             <h2>Can't connect to the analysis server</h2>
             <p className="startup-error">{startupError}</p>
             <button className="button button-primary" onClick={start}>Try again</button>
+          </>
+        ) : waking ? (
+          <>
+            <span className="spinner" />
+            <h2>Waking up the analysis server…</h2>
+            <p>This can take up to a minute on the first visit. The page will load automatically.</p>
           </>
         ) : <><span className="spinner" /> Loading Profitly...</>}
       </div>
