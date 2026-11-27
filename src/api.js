@@ -52,7 +52,10 @@ export async function api(path, { method = "GET", body, form } = {}) {
       if (response.status >= 500) throw new ApiError(UNREACHABLE, response.status, true);
       throw new ApiError(`The server returned an unexpected error (${response.status}).`, response.status);
     }
-    throw new ApiError(payload.error || "Something went wrong. Please try again.", response.status, response.status >= 502);
+    // Django returns {"error": "text"}; hosting platforms may return {"error": {"message": "..."}}.
+    const message = typeof payload.error === "string" ? payload.error : payload.error?.message || payload.message;
+    if (response.status === 404 && typeof payload.error !== "string") throw new ApiError(OUTDATED_SERVER, 404);
+    throw new ApiError(message || "Something went wrong. Please try again.", response.status, response.status >= 502);
   }
   return payload;
 }
