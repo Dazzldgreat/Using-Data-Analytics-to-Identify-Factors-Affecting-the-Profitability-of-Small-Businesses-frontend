@@ -37,7 +37,7 @@ This creates `dist/`. If the frontend and backend folders sit side by side (`fro
 1. Deploy the backend on Render first and copy its URL (for example `https://profitlify-render.onrender.com`).
 2. In `vercel.json`, check that the rewrite's `destination` uses that URL:
    ```json
-   { "source": "/api/:path*", "destination": "https://YOUR-SERVICE.onrender.com/api/:path*" }
+   { "source": "/api/(.*)", "destination": "https://YOUR-SERVICE.onrender.com/api/$1" }
    ```
    Vercel forwards `/api/*` to Render, so the browser treats the app and API as one site. This keeps cookies and CSRF protection working without any CORS setup.
 3. Import the repository in Vercel and use these settings:
